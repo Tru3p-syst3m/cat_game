@@ -1,0 +1,35 @@
+[gd_scene load_steps=5 format=3 uid="uid://c4fgvelsa4k85"]
+
+[ext_resource type="PackedScene" uid="uid://cao2tsfp47ay1" path="res://assets/models/Box.glb" id="1_4lkhr"]
+[ext_resource type="PackedScene" uid="uid://bu2ufvnv6yhef" path="res://scenes/cat_character.tscn" id="2_4p4gs"]
+[ext_resource type="PackedScene" uid="uid://jpy0f74u83go" path="res://scenes/enemy.tscn" id="3_pqj1p"]
+
+[sub_resource type="Environment" id="Environment_lmatp"]
+background_mode = 1
+background_color = Color(0.658824, 0.658824, 0.658824, 1)
+background_energy_multiplier = 0.5
+
+[node name="Room" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.819152, 0.573577, 0, -0.573577, 0.819152, 0, 4, 5.5)
+fov = 55.0
+size = 9.108
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_lmatp")
+
+[node name="OmniLight3D" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
+light_color = Color(1, 0.960784, 0.894118, 1)
+light_energy = 1.5
+shadow_enabled = true
+
+[node name="Box" parent="." instance=ExtResource("1_4lkhr")]
+
+[node name="CatBody" parent="." instance=ExtResource("2_4p4gs")]
+
+[node name="Enemy" parent="." instance=ExtResource("3_pqj1p")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.3, -1)
+
+[editable path="Box"]

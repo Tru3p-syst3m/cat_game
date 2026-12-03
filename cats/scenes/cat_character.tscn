@@ -1,0 +1,37 @@
+[gd_scene load_steps=5 format=3 uid="uid://bu2ufvnv6yhef"]
+
+[ext_resource type="Script" path="res://scripts/cat_character.gd" id="1_fvh73"]
+[ext_resource type="PackedScene" uid="uid://dxsrkhhslkokl" path="res://assets/models/Cat.glb" id="2_431dp"]
+[ext_resource type="PackedScene" uid="uid://dstfk8uov7mx" path="res://assets/models/Sword.glb" id="3_g6wvo"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_bx082"]
+radius = 0.3
+height = 1.0
+
+[node name="CatBody" type="CharacterBody3D"]
+script = ExtResource("1_fvh73")
+
+[node name="Cat" parent="." instance=ExtResource("2_431dp")]
+
+[node name="Cat_Head" parent="Cat/CAT_ROOT" index="1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.656294, 0)
+
+[node name="Ear_Left" parent="Cat/CAT_ROOT/Cat_Head" index="0"]
+transform = Transform3D(0.999663, -0.0259514, 0.000289638, 0.0259514, 0.999663, 6.82121e-13, -0.000289541, 7.51653e-06, 1, 0.0989296, 0.000240386, -0.0183108)
+
+[node name="Ear_Right" parent="Cat/CAT_ROOT/Cat_Head" index="1"]
+transform = Transform3D(1, -9.06245e-13, 5.82077e-11, 9.06245e-13, 1, 0, -5.82077e-11, 5.27504e-23, 1, -0.0989078, 0.00171232, -0.018307)
+
+[node name="Hand_Left" parent="Cat/CAT_ROOT" index="2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.230279, 0.207251, 1.41005e-17)
+
+[node name="Hand_Right" parent="Cat/CAT_ROOT" index="3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.230279, 0.207251, 1.41005e-17)
+
+[node name="Sword" parent="Cat/CAT_ROOT/Hand_Right" index="0" instance=ExtResource("3_g6wvo")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+shape = SubResource("CapsuleShape3D_bx082")
+
+[editable path="Cat"]

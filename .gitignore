@@ -30,3 +30,6 @@ builds/
 
 # Пресеты экспорта могут содержать пароли и ключи подписи
 export_presets.cfg
+NOTE
+*.blend
+*.blend1
