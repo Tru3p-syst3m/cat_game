@@ -1,0 +1,32 @@
+# Godot 4: кэш импорта и служебные данные движка
+.godot/
+*.translation
+
+# Кэш и бэкапы редакторов
+*.tmp
+*~
+*.blend1
+*.blend2
+*.import.bak
+
+# Локальные настройки редакторов и ОС
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python (скрипты Blender)
+__pycache__/
+*.pyc
+
+# Экспорт и сборки
+export/
+builds/
+*.exe
+*.pck
+*.apk
+*.x86_64
+*.dmg
+
+# Пресеты экспорта могут содержать пароли и ключи подписи
+export_presets.cfg
