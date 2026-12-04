@@ -1,19 +1,63 @@
 extends CharacterBody3D
 
 @export var max_hp := 10
-@export var base_color := Color(0.9, 0.3, 0.3)
+@export var body_color := Color(0.45, 0.08, 0.10)
 
-@onready var mesh: MeshInstance3D = $MeshInstance3D
+const SPEED := 1.1
+const TURN_SPEED := 6.0
+const DETECT_RANGE := 6.0
+const STOP_RANGE := 0.72
+const ATTACK_RANGE := 0.9
+const ATTACK_COOLDOWN := 1.2
+const ATTACK_DAMAGE := 1
+const HIT_WINDOW := Vector2(0.10, 0.30)
+
+# Имена узлов под твою сцену
+@onready var model: Node3D = $enemy_Cat
+@onready var anim: AnimationPlayer = $enemy_Cat/AnimationPlayer
 
 var hp: int
 var knock_vel := Vector3.ZERO
-var mat: StandardMaterial3D
+var mats: Array[StandardMaterial3D] = []
+var target: Node3D
+var is_attacking := false
+var cooldown := 0.0
+var hit_targets: Array = []
+var hitbox: Area3D
 
 func _ready() -> void:
 	hp = max_hp
-	mat = StandardMaterial3D.new()
-	mat.albedo_color = base_color
-	mesh.material_override = mat
+	_recolor()
+	target = get_tree().get_first_node_in_group("player")
+	anim.playback_default_blend_time = 0.1
+	anim.animation_finished.connect(_on_animation_finished)
+	anim.play("Idle")
+	_setup_hitbox()
+
+func _setup_hitbox() -> void:
+	hitbox = Area3D.new()
+	hitbox.name = "HitBox"
+	hitbox.monitoring = false
+	hitbox.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.0, 0.8, 1.0)
+	shape.shape = box
+	hitbox.add_child(shape)
+	hitbox.position = Vector3(0, 0.6, 0.9)
+	model.add_child(hitbox)
+
+func _recolor() -> void:
+	for mi in $enemy_Cat.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for s in m.mesh.get_surface_count():
+			var base := m.get_active_material(s) as StandardMaterial3D
+			if base == null:
+				continue
+			var mat := base.duplicate() as StandardMaterial3D
+			mat.albedo_color = body_color
+			m.set_surface_override_material(s, mat)
+			mats.append(mat)
 
 func take_damage(amount: int, from_dir: Vector3) -> void:
 	if hp <= 0:
@@ -25,14 +69,67 @@ func take_damage(amount: int, from_dir: Vector3) -> void:
 		queue_free()
 
 func _flash() -> void:
-	mat.albedo_color = Color.WHITE
-	var tw := create_tween()
-	tw.tween_property(mat, "albedo_color", base_color, 0.15)
+	var tw := create_tween().set_parallel(true)
+	for m in mats:
+		m.albedo_color = Color.WHITE
+		tw.tween_property(m, "albedo_color", body_color, 0.15)
+
+func _start_attack() -> void:
+	is_attacking = true
+	anim.play("Attack_1")
+
+func _on_animation_finished(anim_name: StringName) -> void:
+	if anim_name == "Attack_1":
+		is_attacking = false
+		cooldown = ATTACK_COOLDOWN
 
 func _physics_process(delta: float) -> void:
+	if target == null:
+		target = get_tree().get_first_node_in_group("player")
 	if not is_on_floor():
 		velocity += get_gravity() * delta
-	velocity.x = knock_vel.x
-	velocity.z = knock_vel.z
+	cooldown = max(cooldown - delta, 0.0)
+
+	var dir := Vector3.ZERO
+	if not is_attacking and target:
+		var to_player := target.global_position - global_position
+		to_player.y = 0.0
+		var dist := to_player.length()
+		if dist < DETECT_RANGE:
+			var angle := atan2(to_player.x, to_player.z)
+			model.rotation.y = lerp_angle(model.rotation.y, angle, TURN_SPEED * delta)
+			if dist <= ATTACK_RANGE and cooldown <= 0.0:
+				_start_attack()
+			elif dist > STOP_RANGE:
+				dir = to_player.normalized()
+
+	velocity.x = dir.x * SPEED + knock_vel.x
+	velocity.z = dir.z * SPEED + knock_vel.z
 	knock_vel = knock_vel.move_toward(Vector3.ZERO, 20.0 * delta)
 	move_and_slide()
+	_update_hitbox()
+
+	if not is_attacking:
+		var wanted := "Walk" if dir != Vector3.ZERO else "Idle"
+		if anim.current_animation != wanted:
+			anim.play(wanted)
+
+func _update_hitbox() -> void:
+	var active := false
+	if is_attacking and anim.current_animation == "Attack_1":
+		var t := anim.current_animation_position
+		active = t >= HIT_WINDOW.x and t <= HIT_WINDOW.y
+
+	if active and not hitbox.monitoring:
+		hit_targets.clear()
+	hitbox.monitoring = active
+	if not active:
+		return
+
+	for body in hitbox.get_overlapping_bodies():
+		if body == self or body in hit_targets:
+			continue
+		if body.has_method("take_damage"):
+			hit_targets.append(body)
+			var dir: Vector3 = body.global_position - global_position
+			body.take_damage(ATTACK_DAMAGE, dir)

@@ -30,6 +30,6 @@ shadow_enabled = true
 [node name="CatBody" parent="." instance=ExtResource("2_4p4gs")]
 
 [node name="Enemy" parent="." instance=ExtResource("3_pqj1p")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.3, -1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -1)
 
 [editable path="Box"]

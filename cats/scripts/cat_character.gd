@@ -22,6 +22,7 @@ var combo_queued := false
 var lunge_velocity := Vector3.ZERO
 
 func _ready() -> void:
+	add_to_group("player")
 	anim.playback_default_blend_time = 0.1
 	anim.animation_finished.connect(_on_animation_finished)
 	anim.play("Idle")
@@ -119,3 +120,6 @@ func _update_hitbox() -> void:
 			hit_targets.append(body)
 			var dir: Vector3 = body.global_position - global_position
 			body.take_damage(ATTACK_DAMAGE, dir)
+			
+func take_damage(amount: int, from_dir: Vector3) -> void:
+	print("Кот получил урон: ", amount)
