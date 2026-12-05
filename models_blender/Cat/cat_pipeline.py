@@ -12,7 +12,7 @@ CLEAN_SCENE = False      # True — удалить ВСЁ в сцене пере
 
 # Какие анимации пересоздать при запуске. Порядок не важен.
 # Пустой кортеж () — анимации не трогать.
-ANIMATIONS = ("Idle", "Walk", "Attack_1", "Attack_2")
+ANIMATIONS = ("Idle", "Walk", "Attack_1", "Attack_2", "Block")
 
 
 # ============================================================
@@ -817,6 +817,76 @@ def build_attack_2():
 
     _finish_animation("Attack_2")
 
+# ============================================================
+# АНИМАЦИЯ: BLOCK (стойка защиты, держится пока зажата кнопка)
+# ============================================================
+def build_block():
+    body, head, ear_l, ear_r, arm_l, arm_r = _begin_animation(total_frames=8)
+    scene = bpy.context.scene
+
+    arm_z = min(arm_l.location.z, arm_r.location.z)
+    head_z = head.location.z
+
+    # ---- НАСТРОЙКИ ПОЗЫ (меняй здесь) ----
+    GRIP_POS = (-0.20, -0.36, arm_z + 0.1)  # где рукоять (правая лапа): правее и ниже груди
+    TILT_DEG = 60.0                           # наклон лезвия от вертикали; верх уходит влево (+X). -40 = вправо
+    GRAB_DIST = 0.20                          # на каком расстоянии от рукояти левая лапа держит лезвие
+    GRAB_BACK = 0.02                          # насколько левая лапа сзади лезвия (+Y = назад к телу)
+
+    # Меч: лезвие вертикально, плоская сторона смотрит вперёд (-Y),
+    # затем наклон вокруг оси Y (верх уходит влево)
+    q_upright = Matrix.Rotation(math.radians(90), 4, 'Z') @ Matrix.Rotation(math.radians(-90), 4, 'X')
+    M = Matrix.Rotation(math.radians(TILT_DEG), 4, 'Y') @ q_upright
+    q_end = M.to_quaternion()
+    q_start = Matrix.Identity(4).to_quaternion()
+
+    # Направление лезвия от рукояти к острию в конечной позе
+    blade_dir = M @ Vector((0.0, -1.0, 0.0))
+    left_target = (
+        GRIP_POS[0] + blade_dir.x * GRAB_DIST,
+        GRIP_POS[1] + blade_dir.y * GRAB_DIST + GRAB_BACK,
+        GRIP_POS[2] + blade_dir.z * GRAB_DIST,
+    )
+
+    rest_r = tuple(arm_r.location)
+    rest_l = tuple(arm_l.location)
+
+    def lerp3(a, b, t):
+        return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+    for frame in range(1, 9):
+        scene.frame_set(frame)
+
+        # Кадры 1-4: поза собирается. Кадры 4-8: поза одинаковая, клип "замирает" в защите.
+        p = _smooth(min((frame - 1) / 3.0, 1.0))
+
+        body.location.z = -0.03 * p
+        body.rotation_euler = (math.radians(8) * p, 0.0, 0.0)
+        body.scale = (1.0, 1.0, 1.0)
+
+        head.location = (0.0, 0.0, head_z - 0.02 * p)
+        head.rotation_euler = (math.radians(-6) * p, 0.0, 0.0)
+
+        ear_l.rotation_euler.x = math.radians(-10) * p
+        ear_r.rotation_euler.x = math.radians(-10) * p
+
+        # Правая лапа держит рукоять, меч наклонён
+        arm_r.location = lerp3(rest_r, GRIP_POS, p)
+        arm_r.rotation_euler = q_start.slerp(q_end, p).to_euler('XYZ')
+
+        # Левая лапа упирается в лезвие сзади, ниже головы
+        arm_l.location = lerp3(rest_l, left_target, p)
+        arm_l.rotation_euler = (0.0, 0.0, 0.0)
+
+        for obj in [body, head, arm_l, arm_r]:
+            obj.keyframe_insert(data_path="location", frame=frame)
+            obj.keyframe_insert(data_path="rotation_euler", frame=frame)
+        body.keyframe_insert(data_path="scale", frame=frame)
+        ear_l.keyframe_insert(data_path="rotation_euler", index=0, frame=frame)
+        ear_r.keyframe_insert(data_path="rotation_euler", index=0, frame=frame)
+
+    _finish_animation("Block")
+
 
 # ============================================================
 # ЗАПУСК
@@ -826,6 +896,7 @@ ANIMATION_BUILDERS = {
     "Walk": build_walk,
     "Attack_1": build_attack_1,
     "Attack_2": build_attack_2,
+    "Block": build_block,
 }
 
 

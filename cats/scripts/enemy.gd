@@ -74,6 +74,17 @@ func _flash() -> void:
 		m.albedo_color = Color.WHITE
 		tw.tween_property(m, "albedo_color", body_color, 0.15)
 
+func _on_parried() -> void:
+	is_attacking = false
+	cooldown = ATTACK_COOLDOWN + 0.8  # оглушение: долго не атакует
+	var away := Vector3.ZERO
+	if target:
+		away = global_position - target.global_position
+	away.y = 0.0
+	knock_vel = away.normalized() * 3.0
+	_flash()
+	anim.play("Idle")
+
 func _start_attack() -> void:
 	is_attacking = true
 	anim.play("Attack_1")
@@ -132,4 +143,6 @@ func _update_hitbox() -> void:
 		if body.has_method("take_damage"):
 			hit_targets.append(body)
 			var dir: Vector3 = body.global_position - global_position
-			body.take_damage(ATTACK_DAMAGE, dir)
+			var parried = body.take_damage(ATTACK_DAMAGE, dir)
+			if parried == true:
+				_on_parried()

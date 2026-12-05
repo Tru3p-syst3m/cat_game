@@ -10,6 +10,8 @@ const HIT_WINDOWS := {
 	"Attack_2": Vector2(0.10, 0.28),
 }
 const ATTACK_DAMAGE := 1
+const BLOCK_SPEED_MULT := 0.4
+const PARRY_WINDOW := 0.18  # сек с момента нажатия блока, в которые удар станет парированием
 
 @onready var model: Node3D = $Cat
 @onready var anim: AnimationPlayer = $Cat/AnimationPlayer
@@ -20,6 +22,8 @@ var is_attacking := false
 var combo_step := 0
 var combo_queued := false
 var lunge_velocity := Vector3.ZERO
+var is_blocking := false
+var block_time := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -31,12 +35,25 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("attack"):
 		_try_attack()
+	elif event.is_action_pressed("block"):
+		_start_block()
+	elif event.is_action_released("block"):
+		is_blocking = false
 
 func _try_attack() -> void:
+	if is_blocking:
+		return
 	if not is_attacking:
 		_start_attack(1)
 	elif combo_step == 1:
 		combo_queued = true  # нажали во время первого удара, второй пойдёт сразу после него
+
+func _start_block() -> void:
+	if is_attacking:
+		return
+	is_blocking = true
+	block_time = 0.0
+	anim.play("Block")
 
 func _start_attack(step: int) -> void:
 	is_attacking = true
@@ -70,12 +87,18 @@ func _physics_process(delta: float) -> void:
 	var direction := Vector3(input_dir.x, 0, input_dir.y).normalized()
 
 	lunge_velocity = lunge_velocity.move_toward(Vector3.ZERO, 10.0 * delta)
-	var current_speed := SPEED * (ATTACK_MOVE_MULT if is_attacking else 1.0)
+	var current_speed := SPEED
+	if is_attacking:
+		current_speed *= ATTACK_MOVE_MULT
+	elif is_blocking:
+		current_speed *= BLOCK_SPEED_MULT
 	var target := direction * current_speed + lunge_velocity
 	velocity.x = target.x
 	velocity.z = target.z
+	if is_blocking:
+		block_time += delta
 
-	if not is_attacking:
+	if not is_attacking and not is_blocking:
 		if direction:
 			var target_angle := atan2(direction.x, direction.z)
 			model.rotation.y = lerp_angle(model.rotation.y, target_angle, TURN_SPEED * delta)
@@ -121,5 +144,8 @@ func _update_hitbox() -> void:
 			var dir: Vector3 = body.global_position - global_position
 			body.take_damage(ATTACK_DAMAGE, dir)
 			
-func take_damage(amount: int, from_dir: Vector3) -> void:
+func take_damage(amount: int, from_dir: Vector3) -> bool:
+	if is_blocking:
+		return block_time <= PARRY_WINDOW  # true = парирование, false = обычный блок
 	print("Кот получил урон: ", amount)
+	return false
