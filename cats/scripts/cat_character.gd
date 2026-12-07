@@ -51,6 +51,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_released("block"):
 		is_blocking = false
 
+# Направление от кота к точке под курсором на плоскости пола.
+# Vector3.ZERO, если считать не из чего (нет камеры, курсор над самим котом).
+func _get_aim_dir() -> Vector3:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return Vector3.ZERO
+	var mouse := get_viewport().get_mouse_position()
+	var ray_from := cam.project_ray_origin(mouse)
+	var ray_dir := cam.project_ray_normal(mouse)
+	var hit = Plane(Vector3.UP, global_position.y).intersects_ray(ray_from, ray_dir)
+	if hit == null:
+		return Vector3.ZERO
+	var d: Vector3 = hit - global_position
+	d.y = 0.0
+	if d.length() < 0.2:  # курсор почти на коте, чтобы не дёргался разворот
+		return Vector3.ZERO
+	return d.normalized()
+
 func _try_attack() -> void:
 	if is_blocking or is_dashing:
 		return
@@ -85,6 +103,11 @@ func _start_dash() -> void:
 		dash_dir = Vector3(input_dir.x, 0, input_dir.y).normalized()
 	else:
 		dash_dir = Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))  # без ввода дэш вперёд
+		# TODO (на потом): режим "дэш в сторону курсора", переключать через настройки.
+		# Сейчас дэш идёт по направлению движения (WASD), а без ввода туда, куда смотрит кот.
+		# var aim := _get_aim_dir()
+		# if aim != Vector3.ZERO:
+		#     dash_dir = aim
 	model.rotation.y = atan2(dash_dir.x, dash_dir.z)
 
 	is_dashing = true
@@ -115,9 +138,9 @@ func _start_attack(step: int) -> void:
 	combo_step = step
 	combo_queued = false
 
-	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	if input_dir.length() > 0.1:
-		model.rotation.y = atan2(input_dir.x, input_dir.y)
+	var aim := _get_aim_dir()
+	if aim != Vector3.ZERO:
+		model.rotation.y = atan2(aim.x, aim.z)  # удар и выпад идут к курсору
 
 	var forward := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
 	lunge_velocity = forward * LUNGE_SPEED
@@ -165,10 +188,14 @@ func _physics_process(delta: float) -> void:
 	if is_blocking:
 		block_time += delta
 
+		# Поворот к курсору. Во время удара направление зафиксировано на момент замаха.
+	if not is_attacking:
+		var aim := _get_aim_dir()
+		if aim != Vector3.ZERO:
+			var aim_angle := atan2(aim.x, aim.z)
+			model.rotation.y = lerp_angle(model.rotation.y, aim_angle, TURN_SPEED * delta)
+
 	if not is_attacking and not is_blocking:
-		if direction:
-			var target_angle := atan2(direction.x, direction.z)
-			model.rotation.y = lerp_angle(model.rotation.y, target_angle, TURN_SPEED * delta)
 		var wanted := "Walk" if direction else "Idle"
 		if anim.current_animation != wanted:
 			anim.play(wanted)
