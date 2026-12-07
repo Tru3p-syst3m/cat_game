@@ -10,7 +10,10 @@ const STOP_RANGE := 0.72
 const ATTACK_RANGE := 0.9
 const ATTACK_COOLDOWN := 1.2
 const ATTACK_DAMAGE := 1
-const HIT_WINDOW := Vector2(0.10, 0.30)
+const HIT_WINDOW := Vector2(0.16, 0.30)
+const WINDUP_SPEED := 0.2  # скорость замаха; 1.0 = как в клипе
+const WINDUP_END := 0.125   # сек в клипе: верхняя точка замаха (кадр 4)
+const WINDUP_HOLD := 0.15   # сек: кот замирает наверху перед ударом
 
 # Имена узлов под твою сцену
 @onready var model: Node3D = $enemy_Cat
@@ -24,6 +27,7 @@ var is_attacking := false
 var cooldown := 0.0
 var hit_targets: Array = []
 var hitbox: Area3D
+var hold_left := 0.0
 
 func _ready() -> void:
 	hp = max_hp
@@ -87,6 +91,7 @@ func _on_parried() -> void:
 
 func _start_attack() -> void:
 	is_attacking = true
+	hold_left = WINDUP_HOLD
 	anim.play("Attack_1")
 
 func _on_animation_finished(anim_name: StringName) -> void:
@@ -119,11 +124,23 @@ func _physics_process(delta: float) -> void:
 	knock_vel = knock_vel.move_toward(Vector3.ZERO, 20.0 * delta)
 	move_and_slide()
 	_update_hitbox()
+	_update_attack_speed(delta)
 
 	if not is_attacking:
 		var wanted := "Walk" if dir != Vector3.ZERO else "Idle"
 		if anim.current_animation != wanted:
 			anim.play(wanted)
+	
+func _update_attack_speed(delta: float) -> void:
+	if not (is_attacking and anim.current_animation == "Attack_1"):
+		anim.speed_scale = 1.0
+	elif anim.current_animation_position < WINDUP_END:
+		anim.speed_scale = WINDUP_SPEED  # медленный замах
+	elif hold_left > 0.0:
+		hold_left -= delta
+		anim.speed_scale = 0.0           # пауза в верхней точке
+	else:
+		anim.speed_scale = 1.0           # быстрый удар
 
 func _update_hitbox() -> void:
 	var active := false

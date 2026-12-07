@@ -53,7 +53,7 @@ func _start_block() -> void:
 		return
 	is_blocking = true
 	block_time = 0.0
-	anim.play("Block")
+	anim.play("Block", 0.005, 1.5)
 
 func _start_attack(step: int) -> void:
 	is_attacking = true
