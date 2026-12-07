@@ -12,8 +12,7 @@ CLEAN_SCENE = False      # True — удалить ВСЁ в сцене пере
 
 # Какие анимации пересоздать при запуске. Порядок не важен.
 # Пустой кортеж () — анимации не трогать.
-ANIMATIONS = ("Idle", "Walk", "Attack_1", "Attack_2", "Block")
-
+ANIMATIONS = ("Idle", "Walk", "Attack_1", "Attack_2", "Block", "Dash")
 
 # ============================================================
 # КОНСТАНТЫ
@@ -887,6 +886,64 @@ def build_block():
 
     _finish_animation("Block")
 
+# ============================================================
+# АНИМАЦИЯ: DASH (тело наклоняется вперёд, голова догоняет с запозданием)
+# ============================================================
+def build_dash():
+    body, head, ear_l, ear_r, arm_l, arm_r = _begin_animation(total_frames=8)
+    scene = bpy.context.scene
+
+    head_z = head.location.z
+    rest_l = tuple(arm_l.location)
+    rest_r = tuple(arm_r.location)
+
+    # ---- НАСТРОЙКИ (меняй здесь) ----
+    # По одному значению на кадр 1..8. Кадр 1 и кадр 8 = обычная стойка.
+    LEAN_DEG     = (0, 15, 23, 23, 18, 7, 3, 0)                 # наклон тела вперёд (-Y)
+    CROUCH       = (0.0, 0.02, 0.04, 0.04, 0.03, 0.02, 0.01, 0.0)  # тело чуть приседает
+    ARM_BACK     = (0.0, 0.03, 0.08, 0.10, 0.08, 0.04, 0.01, 0.0)  # лапы отлетают назад (+Y)
+    EAR_BACK_DEG = (0, 15, 30, 35, 28, 15, 5, 0)                 # уши прижаты назад
+    HEAD_LAG  = 1    # на сколько кадров голова запаздывает за телом (попробуй 2 для более "мультяшного" эффекта)
+    HEAD_TILT = 0.05  # какую долю наклона тела повторяет сама голова
+
+    lean = [math.radians(d) for d in LEAN_DEG]
+
+    for i in range(8):
+        frame = i + 1
+        scene.frame_set(frame)
+
+        a = lean[i]                      # наклон тела сейчас
+        ah = lean[max(i - HEAD_LAG, 0)]  # голова "видит" наклон тела из прошлого, отсюда и запаздывание
+
+        # Тело: origin внизу, поэтому просто вращаем вокруг X
+        body.location.z = -CROUCH[i]
+        body.rotation_euler = (a, 0.0, 0.0)
+        body.scale = (1.0, 1.0, 1.0)
+
+        # Голова и лапы не дети тела, поэтому сажаем их на наклонённое тело вручную
+        head.location = (0.0, -head_z * math.sin(ah), head_z * math.cos(ah) - CROUCH[i])
+        head.rotation_euler = (ah * HEAD_TILT, 0.0, 0.0)
+
+        ear_l.rotation_euler.x = math.radians(-EAR_BACK_DEG[i])
+        ear_r.rotation_euler.x = math.radians(-EAR_BACK_DEG[i])
+
+        for arm, rest in ((arm_l, rest_l), (arm_r, rest_r)):
+            arm.location = (
+                rest[0],
+                rest[1] - rest[2] * math.sin(a) + ARM_BACK[i],
+                rest[2] * math.cos(a) - CROUCH[i],
+            )
+            arm.rotation_euler = (0.0, 0.0, 0.0)
+
+        for obj in (body, head, arm_l, arm_r):
+            obj.keyframe_insert(data_path="location", frame=frame)
+            obj.keyframe_insert(data_path="rotation_euler", frame=frame)
+        body.keyframe_insert(data_path="scale", frame=frame)
+        ear_l.keyframe_insert(data_path="rotation_euler", index=0, frame=frame)
+        ear_r.keyframe_insert(data_path="rotation_euler", index=0, frame=frame)
+
+    _finish_animation("Dash")
+
 
 # ============================================================
 # ЗАПУСК
@@ -897,6 +954,7 @@ ANIMATION_BUILDERS = {
     "Attack_1": build_attack_1,
     "Attack_2": build_attack_2,
     "Block": build_block,
+    "Dash": build_dash,
 }
 
 

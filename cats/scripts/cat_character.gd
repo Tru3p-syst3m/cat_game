@@ -12,6 +12,10 @@ const HIT_WINDOWS := {
 const ATTACK_DAMAGE := 1
 const BLOCK_SPEED_MULT := 0.4
 const PARRY_WINDOW := 0.18  # сек с момента нажатия блока, в которые удар станет парированием
+const DASH_SPEED := 4.5       # м/с в начале дэша; дистанция ≈ 2/3 * DASH_SPEED * DASH_DURATION ≈ 1 м
+const DASH_DURATION := 0.31   # сек
+const DASH_COOLDOWN := 0.7    # сек, считается от начала дэша
+const DASH_IFRAMES := 0.25    # сек неуязвимости с начала дэша
 
 @onready var model: Node3D = $Cat
 @onready var anim: AnimationPlayer = $Cat/AnimationPlayer
@@ -24,6 +28,11 @@ var combo_queued := false
 var lunge_velocity := Vector3.ZERO
 var is_blocking := false
 var block_time := 0.0
+var is_dashing := false
+var dash_time := 0.0
+var dash_cooldown_left := 0.0
+var dash_dir := Vector3.ZERO
+var squash_tween: Tween
 
 func _ready() -> void:
 	add_to_group("player")
@@ -37,11 +46,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_attack()
 	elif event.is_action_pressed("block"):
 		_start_block()
+	elif event.is_action_pressed("dash"):
+		_try_dash()
 	elif event.is_action_released("block"):
 		is_blocking = false
 
 func _try_attack() -> void:
-	if is_blocking:
+	if is_blocking or is_dashing:
 		return
 	if not is_attacking:
 		_start_attack(1)
@@ -49,11 +60,55 @@ func _try_attack() -> void:
 		combo_queued = true  # нажали во время первого удара, второй пойдёт сразу после него
 
 func _start_block() -> void:
-	if is_attacking:
+	if is_attacking or is_dashing:
 		return
 	is_blocking = true
 	block_time = 0.0
 	anim.play("Block", 0.005, 1.5)
+
+func _try_dash() -> void:
+	if is_dashing or dash_cooldown_left > 0.0:
+		return
+	_start_dash()
+
+func _start_dash() -> void:
+	# дэш отменяет атаку и блок
+	is_attacking = false
+	combo_step = 0
+	combo_queued = false
+	is_blocking = false
+	lunge_velocity = Vector3.ZERO
+	hitbox.monitoring = false
+
+	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if input_dir.length() > 0.1:
+		dash_dir = Vector3(input_dir.x, 0, input_dir.y).normalized()
+	else:
+		dash_dir = Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))  # без ввода дэш вперёд
+	model.rotation.y = atan2(dash_dir.x, dash_dir.z)
+
+	is_dashing = true
+	dash_time = 0.0
+	dash_cooldown_left = DASH_COOLDOWN
+
+	# клип растягиваем/сжимаем так, чтобы он длился ровно DASH_DURATION
+	var clip := anim.get_animation("Dash")
+	anim.play("Dash", 0.02, clip.length / DASH_DURATION)
+	_play_dash_squash()
+
+func _play_dash_squash() -> void:
+	if squash_tween:
+		squash_tween.kill()
+	model.scale = Vector3.ONE
+	squash_tween = create_tween()
+	# вытягиваемся по направлению дэша, к концу сплющиваемся, потом пружинистый возврат
+	squash_tween.tween_property(model, "scale", Vector3(0.88, 0.9, 1.25), DASH_DURATION * 0.25).set_ease(Tween.EASE_OUT)
+	squash_tween.tween_property(model, "scale", Vector3(1.1, 0.88, 0.95), DASH_DURATION * 0.75)
+	squash_tween.tween_property(model, "scale", Vector3.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _end_dash() -> void:
+	is_dashing = false
+	dash_time = 0.0
 
 func _start_attack(step: int) -> void:
 	is_attacking = true
@@ -80,9 +135,21 @@ func _on_animation_finished(anim_name: StringName) -> void:
 		combo_queued = false
 
 func _physics_process(delta: float) -> void:
+	dash_cooldown_left = max(dash_cooldown_left - delta, 0.0)
+	
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
+	if is_dashing:
+		dash_time += delta
+		var k := dash_time / DASH_DURATION
+		var dash_speed := DASH_SPEED * (1.0 - k * k)  # быстрый старт, плавное затухание
+		velocity.x = dash_dir.x * dash_speed
+		velocity.z = dash_dir.z * dash_speed
+		if dash_time >= DASH_DURATION:
+			_end_dash()
+		move_and_slide()
+		return
 	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var direction := Vector3(input_dir.x, 0, input_dir.y).normalized()
 
@@ -145,6 +212,8 @@ func _update_hitbox() -> void:
 			body.take_damage(ATTACK_DAMAGE, dir)
 			
 func take_damage(amount: int, from_dir: Vector3) -> bool:
+	if is_dashing and dash_time <= DASH_IFRAMES:
+		return false
 	if is_blocking:
 		return block_time <= PARRY_WINDOW  # true = парирование, false = обычный блок
 	print("Кот получил урон: ", amount)
