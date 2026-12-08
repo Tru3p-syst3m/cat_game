@@ -54,6 +54,13 @@ func _unhandled_input(event: InputEvent) -> void:
 # Направление от кота к точке под курсором на плоскости пола.
 # Vector3.ZERO, если считать не из чего (нет камеры, курсор над самим котом).
 func _get_aim_dir() -> Vector3:
+	var locked = Cursor.get_locked_point()   # null, если лока нет
+	if locked != null:
+		var to_lock: Vector3 = locked - global_position
+		to_lock.y = 0.0
+		if to_lock.length() < 0.05:
+			return Vector3.ZERO
+		return to_lock.normalized()
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return Vector3.ZERO

@@ -14,6 +14,7 @@ const HIT_WINDOW := Vector2(0.16, 0.30)
 const WINDUP_SPEED := 0.2  # скорость замаха; 1.0 = как в клипе
 const WINDUP_END := 0.125   # сек в клипе: верхняя точка замаха (кадр 4)
 const WINDUP_HOLD := 0.15   # сек: кот замирает наверху перед ударом
+const LOCK_HEIGHT := 0.3   # высота точки лока над ногами (центр капсулы)
 
 # Имена узлов под твою сцену
 @onready var model: Node3D = $enemy_Cat
@@ -31,6 +32,7 @@ var hold_left := 0.0
 
 func _ready() -> void:
 	hp = max_hp
+	add_to_group("enemies")
 	_recolor()
 	target = get_tree().get_first_node_in_group("player")
 	anim.playback_default_blend_time = 0.1
@@ -38,6 +40,9 @@ func _ready() -> void:
 	anim.play("Idle")
 	_setup_hitbox()
 
+func get_lock_point() -> Vector3:
+	return global_position + Vector3(0, LOCK_HEIGHT, 0)
+	
 func _setup_hitbox() -> void:
 	hitbox = Area3D.new()
 	hitbox.name = "HitBox"
