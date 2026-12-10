@@ -12,6 +12,11 @@ const HIT_WINDOWS := {
 const ATTACK_DAMAGE := 1
 const BLOCK_SPEED_MULT := 0.4
 const PARRY_WINDOW := 0.18  # сек с момента нажатия блока, в которые удар станет парированием
+const BLOCK_COOLDOWN := 0.5
+const BLOCK_CANCEL_UNTIL := {  # до какой секунды клипа удар можно отменить в блок
+	"Attack_1": 0.10,
+	"Attack_2": 0.06,
+}
 const DASH_SPEED := 4.5       # м/с в начале дэша; дистанция ≈ 2/3 * DASH_SPEED * DASH_DURATION ≈ 1 м
 const DASH_DURATION := 0.31   # сек
 const DASH_COOLDOWN := 0.7    # сек, считается от начала дэша
@@ -30,6 +35,9 @@ var combo_queued := false
 var lunge_velocity := Vector3.ZERO
 var is_blocking := false
 var block_time := 0.0
+var block_cooldown_left := 0.0
+var block_wanted := false
+var block_parried := false
 var is_dashing := false
 var dash_time := 0.0
 var dash_cooldown_left := 0.0
@@ -47,11 +55,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("attack"):
 		_try_attack()
 	elif event.is_action_pressed("block"):
+		block_wanted = true
 		_start_block()
 	elif event.is_action_pressed("dash"):
 		_try_dash()
 	elif event.is_action_released("block"):
-		is_blocking = false
+		block_wanted = false
+		_end_block()
 
 # Направление от кота к точке под курсором на плоскости пола.
 # Vector3.ZERO, если считать не из чего (нет камеры, курсор над самим котом).
@@ -86,12 +96,30 @@ func _try_attack() -> void:
 	elif combo_step == 1:
 		combo_queued = true  # нажали во время первого удара, второй пойдёт сразу после него
 
-func _start_block() -> void:
-	if is_attacking or is_dashing:
+func _start_block(can_parry := true) -> void:
+	if is_blocking or is_dashing or block_cooldown_left > 0.0:
 		return
+	if is_attacking:
+		if anim.current_animation_position >= BLOCK_CANCEL_UNTIL.get(anim.current_animation, 0.0):
+			return  # удар уже пошёл, отменить нельзя
+		_cancel_attack()
 	is_blocking = true
-	block_time = 0.0
+	block_parried = false
+	block_time = 0.0 if can_parry else PARRY_WINDOW + 1.0
 	anim.play("Block", 0.005, 1.5)
+
+func _end_block() -> void:
+	if not is_blocking:
+		return
+	is_blocking = false
+	block_cooldown_left = 0.0 if block_parried else BLOCK_COOLDOWN
+
+func _cancel_attack() -> void:
+	is_attacking = false
+	combo_step = 0
+	combo_queued = false
+	lunge_velocity = Vector3.ZERO
+	hitbox.monitoring = false
 
 func _try_dash() -> void:
 	if is_dashing or dash_cooldown_left > 0.0:
@@ -100,12 +128,8 @@ func _try_dash() -> void:
 
 func _start_dash() -> void:
 	# дэш отменяет атаку и блок
-	is_attacking = false
-	combo_step = 0
-	combo_queued = false
-	is_blocking = false
-	lunge_velocity = Vector3.ZERO
-	hitbox.monitoring = false
+	_cancel_attack()
+	_end_block()
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if input_dir.length() > 0.1:
@@ -168,6 +192,7 @@ func _on_animation_finished(anim_name: StringName) -> void:
 
 func _physics_process(delta: float) -> void:
 	dash_cooldown_left = max(dash_cooldown_left - delta, 0.0)
+	block_cooldown_left = max(block_cooldown_left - delta, 0.0)
 	_update_enemy_outline()
 	
 	if not is_on_floor():
@@ -197,6 +222,8 @@ func _physics_process(delta: float) -> void:
 	velocity.z = target.z
 	if is_blocking:
 		block_time += delta
+	elif block_wanted:
+		_start_block(false)  # кнопку держат с момента, когда блок был недоступен
 
 		# Поворот к курсору. Во время удара направление зафиксировано на момент замаха.
 	if not is_attacking:
@@ -252,7 +279,10 @@ func take_damage(amount: int, from_dir: Vector3) -> bool:
 	if is_dashing and dash_time <= DASH_IFRAMES:
 		return false
 	if is_blocking:
-		return block_time <= PARRY_WINDOW  # true = парирование, false = обычный блок
+		if block_time <= PARRY_WINDOW:
+			block_parried = true
+			return true
+		return false
 	print("Кот получил урон: ", amount)
 	return false
 
