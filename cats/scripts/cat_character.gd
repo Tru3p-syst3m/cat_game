@@ -16,6 +16,8 @@ const DASH_SPEED := 4.5       # м/с в начале дэша; дистанци
 const DASH_DURATION := 0.31   # сек
 const DASH_COOLDOWN := 0.7    # сек, считается от начала дэша
 const DASH_IFRAMES := 0.25    # сек неуязвимости с начала дэша
+const FOV_RANGE := 1.2      # м: ближе этого враги в поле зрения подсвечиваются
+const FOV_ANGLE := 120.0    # градусов, полный угол обзора
 
 @onready var model: Node3D = $Cat
 @onready var anim: AnimationPlayer = $Cat/AnimationPlayer
@@ -166,6 +168,7 @@ func _on_animation_finished(anim_name: StringName) -> void:
 
 func _physics_process(delta: float) -> void:
 	dash_cooldown_left = max(dash_cooldown_left - delta, 0.0)
+	_update_enemy_outline()
 	
 	if not is_on_floor():
 		velocity += get_gravity() * delta
@@ -252,3 +255,16 @@ func take_damage(amount: int, from_dir: Vector3) -> bool:
 		return block_time <= PARRY_WINDOW  # true = парирование, false = обычный блок
 	print("Кот получил урон: ", amount)
 	return false
+
+func _update_enemy_outline() -> void:
+	var forward := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	var min_dot := cos(deg_to_rad(FOV_ANGLE * 0.5))
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var to_e: Vector3 = e.global_position - global_position
+		to_e.y = 0.0
+		var dist := to_e.length()
+		var seen := dist <= FOV_RANGE and (dist < 0.01 or forward.dot(to_e / dist) >= min_dot)
+		e.set_outline(seen)
+
+func get_parry_window() -> float:
+	return PARRY_WINDOW

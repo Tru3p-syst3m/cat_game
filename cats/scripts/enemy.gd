@@ -15,6 +15,11 @@ const WINDUP_SPEED := 0.2  # скорость замаха; 1.0 = как в кл
 const WINDUP_END := 0.125   # сек в клипе: верхняя точка замаха (кадр 4)
 const WINDUP_HOLD := 0.15   # сек: кот замирает наверху перед ударом
 const LOCK_HEIGHT := 0.3   # высота точки лока над ногами (центр капсулы)
+const OUTLINE_WIDTH := 0.03   # м; при 480x270 это ~1 px
+const OUTLINE_YELLOW := Color(1.0, 0.9, 0.1)
+const OUTLINE_ORANGE := Color(1.0, 0.5, 0.0)
+const OUTLINE_RED := Color(1.0, 0.1, 0.1)
+const OUTLINE_ORANGE_AT := 0.6   # доля замаха, с которой жёлтый переходит в оранжевый
 
 # Имена узлов под твою сцену
 @onready var model: Node3D = $enemy_Cat
@@ -29,11 +34,14 @@ var cooldown := 0.0
 var hit_targets: Array = []
 var hitbox: Area3D
 var hold_left := 0.0
+var outline_mat: StandardMaterial3D
+var outline_on := false
 
 func _ready() -> void:
 	hp = max_hp
 	add_to_group("enemies")
 	_recolor()
+	outline_mat = _make_outline_mat()
 	target = get_tree().get_first_node_in_group("player")
 	anim.playback_default_blend_time = 0.1
 	anim.animation_finished.connect(_on_animation_finished)
@@ -42,7 +50,24 @@ func _ready() -> void:
 
 func get_lock_point() -> Vector3:
 	return global_position + Vector3(0, LOCK_HEIGHT, 0)
-	
+
+
+func _make_outline_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color.WHITE
+	m.cull_mode = BaseMaterial3D.CULL_FRONT
+	m.grow = true
+	m.grow_amount = OUTLINE_WIDTH
+	return m
+
+func set_outline(on: bool) -> void:
+	if on == outline_on:
+		return
+	outline_on = on
+	for m in mats:
+		m.next_pass = outline_mat if on else null
+		
 func _setup_hitbox() -> void:
 	hitbox = Area3D.new()
 	hitbox.name = "HitBox"
@@ -130,12 +155,40 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_update_hitbox()
 	_update_attack_speed(delta)
+	_update_outline_color()
 
 	if not is_attacking:
 		var wanted := "Walk" if dir != Vector3.ZERO else "Idle"
 		if anim.current_animation != wanted:
 			anim.play(wanted)
-	
+
+# Сколько секунд осталось до попадания удара
+func _time_to_hit() -> float:
+	var pos := anim.current_animation_position
+	if pos < WINDUP_END:
+		return (WINDUP_END - pos) / WINDUP_SPEED + hold_left + (HIT_WINDOW.x - WINDUP_END)
+	return maxf(hold_left, 0.0) + maxf(HIT_WINDOW.x - pos, 0.0)
+
+func _update_outline_color() -> void:
+	var c := Color.WHITE
+	if is_attacking and anim.current_animation == "Attack_1" \
+			and anim.current_animation_position < HIT_WINDOW.x:
+		var pw := 0.18
+		if target and target.has_method("get_parry_window"):
+			pw = target.get_parry_window()
+		var t := _time_to_hit()
+		if t <= pw:
+			c = OUTLINE_RED   # нажми блок сейчас: это парирование
+		else:
+			# прогресс от начала атаки до открытия окна
+			var total := WINDUP_END / WINDUP_SPEED + WINDUP_HOLD + (HIT_WINDOW.x - WINDUP_END) - pw
+			var p := clampf(1.0 - (t - pw) / maxf(total, 0.001), 0.0, 1.0)
+			if p < OUTLINE_ORANGE_AT:
+				c = Color.WHITE.lerp(OUTLINE_YELLOW, p / OUTLINE_ORANGE_AT)
+			else:
+				c = OUTLINE_YELLOW.lerp(OUTLINE_ORANGE, (p - OUTLINE_ORANGE_AT) / (1.0 - OUTLINE_ORANGE_AT))
+	outline_mat.albedo_color = c
+
 func _update_attack_speed(delta: float) -> void:
 	if not (is_attacking and anim.current_animation == "Attack_1"):
 		anim.speed_scale = 1.0
